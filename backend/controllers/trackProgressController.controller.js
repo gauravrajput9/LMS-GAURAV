@@ -12,7 +12,7 @@ export const getUserCourseProgress = async (req, res) => {
     const courseProgress = await CourseProgess.findOne({ userId, courseId }).lean();
 
     const totalLectures = course.lectures.length;
-    const completed = courseProgress?.lecturesProgress?.filter((l) => l.viewed).length || 0;
+    const completed = courseProgress?.lectureProgress?.filter((l) => l.viewed).length || 0;
 
     const progress = totalLectures > 0 ? Math.round((completed / totalLectures) * 100) : 0;
 

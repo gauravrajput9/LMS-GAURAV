@@ -3,102 +3,134 @@ import { CategoryDropDown } from "@/components/CategoryDropDown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useMutation } from "@tanstack/react-query";
-
-import { Loader2 } from "lucide-react";
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Loader2 } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
 const AddCourse = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const [courseTitle, setCourseTitle] = useState("");
   const [category, setCategory] = useState("");
-  const [courseImage, setCourseImage] = useState("");
+  const [courseImage, setCourseImage] = useState(null);
+  const [imagePreview, setImagePreview] = useState("");
+
+  useEffect(() => {
+    if (!courseImage) {
+      setImagePreview("");
+      return;
+    }
+    const url = URL.createObjectURL(courseImage);
+    setImagePreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [courseImage]);
 
   const createCourseMutation = useMutation({
     mutationFn: createCourse,
     onSuccess: (data) => {
-
-      toast.success(data?.message || "Course Created Successfully");
-      setCourseTitle("")
-      setCategory("")
-      setCourseImage("")
-      navigate("/admin/courses")
+      queryClient.invalidateQueries({ queryKey: ["instructorCourses"] });
+      toast.success(data?.message || "Course created successfully");
+      navigate("/admin/courses");
     },
     onError: (error) => {
-      console.log(error);
-      if (error?.response?.status === 401) {
-        toast.error("Not Authenticated");
-      } else {
-        toast.error(error?.response?.data?.message || "Something went wrong");
-      }
+      toast.error(
+        error?.message || error?.response?.data?.message || "Failed to create course"
+      );
     },
   });
+
   const isLoading = createCourseMutation.isPending;
 
-  const createCoursehandler = (e) => {
+  const createCourseHandler = (e) => {
     e.preventDefault();
     if (!courseTitle.trim() || !category.trim() || !courseImage) {
-      toast.error("Please fill out all fields");
+      toast.error("Please provide a title, category, and thumbnail image");
       return;
     }
     const formData = new FormData();
-    formData.append("courseTitle", courseTitle);
+    formData.append("courseTitle", courseTitle.trim());
     formData.append("category", category);
     formData.append("courseImage", courseImage);
     createCourseMutation.mutate(formData);
   };
 
   return (
-    <div className="p-8">
-      <h1 className="font-bold text-2xl mb-2">
-        Let's Add a Course — Enter the Basic Details
-      </h1>
-      <p className="text-gray-600 mb-6">
-        Provide a title, choose a category and add a Image to get started.
-      </p>
+    <div className="max-w-2xl space-y-6">
+      <div className="space-y-1 pb-5 border-b">
+        <Link
+          to="/admin/courses"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground mb-1"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to courses
+        </Link>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          Create a new course
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Start with basic details. You can add description, price, and lectures
+          next.
+        </p>
+      </div>
 
-      <form onSubmit={createCoursehandler} className="space-y-6">
-        <div className="flex flex-col space-y-2">
-          <Label htmlFor="courseTitle">Title</Label>
+      <form
+        onSubmit={createCourseHandler}
+        className="rounded-lg border bg-card p-6 space-y-5"
+      >
+        <div className="space-y-1.5">
+          <Label htmlFor="courseTitle">Course title</Label>
           <Input
             id="courseTitle"
             type="text"
-            placeholder="Enter a title for your course..."
+            placeholder="e.g., Full-Stack React & Node.js"
             value={courseTitle}
             onChange={(e) => setCourseTitle(e.target.value)}
           />
         </div>
 
-        <div className="flex flex-col space-y-2">
+        <div className="space-y-1.5">
           <Label htmlFor="category">Category</Label>
           <CategoryDropDown value={category} onChange={setCategory} />
         </div>
 
-        <div className="flex flex-col space-y-2">
-          <Label htmlFor="courseImage">Course Image</Label>
+        <div className="space-y-2">
+          <Label htmlFor="courseImage">Thumbnail image</Label>
+          {imagePreview && (
+            <div className="w-56 aspect-video rounded-md overflow-hidden border bg-muted">
+              <img
+                src={imagePreview}
+                alt="Thumbnail preview"
+                className="w-full h-full object-cover"
+              />
+            </div>
+          )}
           <Input
             id="courseImage"
             type="file"
-            onChange={(e) => setCourseImage(e.target.files[0])}
+            onChange={(e) => setCourseImage(e.target.files?.[0] || null)}
             accept="image/*"
           />
         </div>
 
-        <div className="flex gap-x-4 pt-4">
-          <Button type="button" variant="outline" onClick={() => navigate(-1)}>
-            Back
+        <div className="flex items-center justify-end gap-3 pt-4 border-t">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => navigate("/admin/courses")}
+          >
+            Cancel
           </Button>
           <Button type="submit" disabled={isLoading}>
             {isLoading ? (
               <>
                 <Loader2 className="animate-spin h-4 w-4 mr-2" />
-                Please Wait...
+                Creating...
               </>
             ) : (
-              "Create"
+              "Create course"
             )}
           </Button>
         </div>

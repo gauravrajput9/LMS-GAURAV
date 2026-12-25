@@ -1,37 +1,35 @@
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { BookOpen, LayoutDashboard } from "lucide-react";
+import { NavLink, Outlet } from "react-router-dom";
 
 const SideBar = () => {
-  const location = useLocation();
-
-  const isActive = (path) => location.pathname.includes(path);
+  const linkClass = ({ isActive }) =>
+    `flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
+      isActive
+        ? "bg-accent text-accent-foreground"
+        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+    }`;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gradient-to-br from-gray-900 via-gray-800 to-gray-700">
-      {/* Sidebar */}
-      <aside className="w-64 bg-gray-900 text-white flex flex-col p-6 space-y-4 overflow-y-auto rounded-r-3xl shadow-2xl">
-        <h2 className="text-2xl font-semibold mb-6 text-center tracking-wide">Admin Panel</h2>
-        <nav className="flex flex-col space-y-2">
-          <Link
-            to="dashboard"
-            className={`px-4 py-2 rounded-lg hover:bg-indigo-700 transition font-medium text-lg ${
-              isActive("dashboard") ? "bg-indigo-800" : ""
-            }`}
-          >
-            Dashboard
-          </Link>
-          <Link
-            to="courses"
-            className={`px-4 py-2 rounded-lg hover:bg-indigo-700 transition font-medium text-lg ${
-              isActive("courses") ? "bg-indigo-800" : ""
-            }`}
-          >
+    <div className="max-w-7xl mx-auto flex flex-col md:flex-row min-h-[calc(100vh-4rem)]">
+      {/* Sidebar / Mobile Nav */}
+      <aside className="md:w-56 shrink-0 border-b md:border-b-0 md:border-r bg-card/50 px-4 py-4 md:py-8">
+        <p className="hidden md:block px-3 mb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          Instructor Studio
+        </p>
+        <nav className="flex md:flex-col gap-1 overflow-x-auto">
+          <NavLink to="dashboard" className={linkClass}>
+            <LayoutDashboard className="h-4 w-4 shrink-0" />
+            Overview
+          </NavLink>
+          <NavLink to="courses" className={linkClass}>
+            <BookOpen className="h-4 w-4 shrink-0" />
             Courses
-          </Link>
+          </NavLink>
         </nav>
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 overflow-y-auto p-6 bg-gray-100 dark:bg-zinc-900">
+      <main className="flex-1 min-w-0 p-4 sm:p-6 md:p-8">
         <Outlet />
       </main>
     </div>

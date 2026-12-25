@@ -32,6 +32,15 @@ export const logoutUser = async () => {
   }
 };
 
+export const checkAuth = async () => {
+  try {
+    const response = await api.get("/check-auth");
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || error;
+  }
+};
+
 export const loadUser = async () => {
   try {
     const response = await api.get("/getUser");

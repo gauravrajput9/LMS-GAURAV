@@ -49,61 +49,53 @@ const CreateCourse = async (req, res) => {
 };
 
 export const GetAllAdminCourses = async (req, res) => {
-
-
   try {
     const adminId = req.user?._id;
 
-    const courses = await Course.find({ creator: adminId });
-    if (!courses) {
-      return res.status(400).json({
-        message: "Unable to fetch courses",
-        success: false,
-      });
-    }
+    const courses = await Course.find({ creator: adminId })
+      .populate("lectures", "lectureTitle duration isFree")
+      .sort({ createdAt: -1 });
 
     return res.status(200).json({
-      message: "Courses fetched Fetched Successfully",
+      message: "Courses fetched successfully",
       courses,
     });
   } catch (error) {
     console.log("Courses fetch error: ", error);
-    return res.status(500).send("Course fetch unsuccessfull");
+    return res.status(500).json({ message: "Course fetch unsuccessful" });
   }
 };
 
 export const getSingleCourse = async (req, res) => {
-
-
   try {
     const id = req.params.id;
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ message: "Invalid course ID" });
     }
 
-    const course = await Course.findById(id);
+    const course = await Course.findById(id)
+      .populate("creator", "name photoUrl")
+      .populate("lectures");
     if (!course) {
-      return res.status(500).json({
-        message: "Couldn't fetch Course",
+      return res.status(404).json({
+        message: "Course not found",
         success: false,
       });
     }
     return res.status(200).json({
-      message: "Fetched Prev Course data...",
+      message: "Course fetched successfully",
       course,
     });
   } catch (error) {
     console.log(error);
-    return res.status(500).send("Internal Server Error");
+    return res.status(500).json({ message: "Internal Server Error" });
   }
 };
 
 export const editCourse = async (req, res) => {
-
-
   try {
     const filePath = req.file?.path;
-    const data = JSON.parse(req.body.courseData);
+    const data = req.body.courseData ? JSON.parse(req.body.courseData) : req.body;
     const {
       courseTitle,
       category,
@@ -113,10 +105,14 @@ export const editCourse = async (req, res) => {
       courseLevel,
     } = data;
     const courseId = req.params.id;
-    if (!data.courseTitle || data.courseTitle.trim().length === 0) {
+
+    if (!mongoose.Types.ObjectId.isValid(courseId)) {
+      return res.status(400).json({ message: "Invalid course ID" });
+    }
+    if (!courseTitle || courseTitle.trim().length === 0) {
       return res.status(400).json({ message: "Course title is required" });
     }
-    if (data.description.length < 30) {
+    if (!description || description.trim().length < 30) {
       return res
         .status(400)
         .json({ message: "Description must be at least 30 characters" });
@@ -124,37 +120,51 @@ export const editCourse = async (req, res) => {
 
     const course = await Course.findById(courseId);
     if (!course) {
-      return res.status(500).json({
+      return res.status(404).json({
         message: "Course not found",
         success: false,
       });
     }
 
-    if (course.courseImage) {
-      const publicId = extractPublicId(course.courseImage);
-      const res = await deleteOldImage(publicId);
-      if (res) {
-        console.log("deleted previous file successfully", res);
-      }
+    if (
+      course.creator?.toString() !== req.user._id.toString() &&
+      req.user.role !== "admin"
+    ) {
+      return res.status(403).json({
+        message: "Not authorized to edit this course",
+        success: false,
+      });
     }
 
-    const cloudinaryResponse = await uploadFile(filePath);
-    const courseImage = cloudinaryResponse.secure_url;
+    if (filePath) {
+      if (course.courseImage) {
+        const publicId = extractPublicId(course.courseImage);
+        if (publicId) {
+          await deleteOldImage(publicId);
+        }
+      }
 
-    course.courseTitle = courseTitle;
-    course.courseImage = courseImage;
-    course.description = description;
+      const cloudinaryResponse = await uploadFile(filePath);
+      if (!cloudinaryResponse?.secure_url) {
+        return res.status(500).json({
+          message: "Failed to upload course image",
+          success: false,
+        });
+      }
+      course.courseImage = cloudinaryResponse.secure_url;
+    }
+
+    course.courseTitle = courseTitle.trim();
+    course.description = description.trim();
     course.coursePrice = coursePrice;
     course.courseLevel = courseLevel;
     course.subtitle = subtitle;
     course.category = category;
 
-    course.save();
-
-    console.log(course);
+    await course.save();
 
     return res.status(200).json({
-      message: "course updated successfully",
+      message: "Course updated successfully",
       course,
       success: true,
     });
@@ -162,6 +172,49 @@ export const editCourse = async (req, res) => {
     console.log(error);
     return res.status(500).json({
       message: "Failed to edit course",
+      success: false,
+    });
+  }
+};
+
+export const deleteCourse = async (req, res) => {
+  try {
+    const courseId = req.params.id;
+    if (!mongoose.Types.ObjectId.isValid(courseId)) {
+      return res.status(400).json({ message: "Invalid course ID" });
+    }
+
+    const course = await Course.findById(courseId);
+    if (!course) {
+      return res.status(404).json({ message: "Course not found", success: false });
+    }
+
+    if (
+      course.creator?.toString() !== req.user._id.toString() &&
+      req.user.role !== "admin"
+    ) {
+      return res
+        .status(403)
+        .json({ message: "Not authorized to delete this course", success: false });
+    }
+
+    if (course.courseImage) {
+      const publicId = extractPublicId(course.courseImage);
+      if (publicId) {
+        await deleteOldImage(publicId);
+      }
+    }
+
+    await Course.findByIdAndDelete(courseId);
+
+    return res.status(200).json({
+      message: "Course deleted successfully",
+      success: true,
+    });
+  } catch (error) {
+    console.log("Delete course error:", error);
+    return res.status(500).json({
+      message: "Failed to delete course",
       success: false,
     });
   }
@@ -192,62 +245,63 @@ export const getPublishedCourses = async (req, res) => {
 export const getSearchedCourse = async (req, res) => {
   try {
     const { category, sortBy, query } = req.query;
-    const filter = { isPublished: true };
-    const orConditions = [];
+    const conditions = [{ isPublished: true }];
 
-    // Fuzzy search via RegEx
-    if (query) {
-      const searchRegex = new RegExp(query, "i");
-      orConditions.push(
-        { title: { $regex: searchRegex } },
-        { description: { $regex: searchRegex } },
-        { category: { $regex: searchRegex } }
-      );
-    }
-
-    // Fuzzy category match
-    if (category) {
-      const categories = category.split(",").map((cat) => cat.trim());
-      categories.forEach((cat) => {
-        const catRegex = new RegExp(cat, "i");
-        orConditions.push(
-          { category: { $regex: catRegex } },
-          { title: { $regex: catRegex } }
-        );
+    if (query && query.trim()) {
+      const searchRegex = new RegExp(query.trim(), "i");
+      conditions.push({
+        $or: [
+          { courseTitle: { $regex: searchRegex } },
+          { subtitle: { $regex: searchRegex } },
+          { description: { $regex: searchRegex } },
+          { category: { $regex: searchRegex } },
+        ],
       });
     }
 
-    if (orConditions.length > 0) filter.$or = orConditions;
+    if (category && category.trim()) {
+      const categories = category
+        .split(",")
+        .map((cat) => cat.trim())
+        .filter(Boolean);
+      if (categories.length > 0) {
+        conditions.push({
+          $or: categories.map((cat) => ({
+            category: { $regex: new RegExp(cat, "i") },
+          })),
+        });
+      }
+    }
+
+    const filter = conditions.length === 1 ? conditions[0] : { $and: conditions };
 
     const sort = {};
-    if (sortBy === "low-to-high") sort.price = 1;
-    if (sortBy === "high-to-low") sort.price = -1;
+    if (sortBy === "low-to-high") sort.coursePrice = 1;
+    if (sortBy === "high-to-low") sort.coursePrice = -1;
 
     const courses = await Course.find(filter)
       .populate("creator", "name photoUrl")
       .sort(sort);
 
-    res.status(200).json({ success: true, courses });
+    return res.status(200).json({ success: true, courses });
   } catch (error) {
     console.error("Course Search Error:", error);
-    res.status(500).json({ success: false, message: "Internal Server Error" });
+    return res.status(500).json({ success: false, message: "Internal Server Error" });
   }
 };
 
-
-
 export const getAllPublishedCourses = async (req, res) => {
   try {
-    const courses = await Course.find({ isPublished: true })
-    if (!courses) {
-      return res.status(404).send("No Courses Published Yet")
-    }
+    const courses = await Course.find({ isPublished: true }).populate({
+      path: "creator",
+      select: "name photoUrl",
+    });
     return res.status(200).json({
-      courses
-    })
-
+      courses,
+    });
   } catch (error) {
-    console.log(error)
+    console.log(error);
+    return res.status(500).json({ message: "Internal Server Error" });
   }
-}
+};
 export default CreateCourse;

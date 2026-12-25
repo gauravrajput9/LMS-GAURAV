@@ -23,6 +23,15 @@ export const webhook = async () => {
     }
 }
 
+export const verifyCheckoutSession = async (sessionId) => {
+    try {
+        const response = await app.post("/verify-session", { sessionId });
+        return response.data;
+    } catch (error) {
+        throw error.response?.data || error;
+    }
+};
+
 export const getPurchasedCourse = async (id) => {
     try {
         const response = await app.get(`/${id}/detail-with-status`, { withCredentials: true });

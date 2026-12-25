@@ -1,122 +1,166 @@
 import { createLecture, getCoursesLecture } from "@/api/courseApi";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { formatDuration } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { ArrowLeft, Edit2, Loader2, PlayCircle, Plus } from "lucide-react";
 import React, { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
 const CreateLecture = () => {
   const [lectureTitle, setLectureTitle] = useState("");
-  const params = useParams();
-  const id = params.id;
+  const { id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const lecturesQuery = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["courseLectures", id],
     queryFn: () => getCoursesLecture(id),
-    staleTime: 1000 * 60 * 5,
+    staleTime: 1000 * 60 * 2,
   });
 
-  const { data: lectures } = lecturesQuery;
-  const finalLectures = lectures?.lectures || [];
+  const finalLectures = data?.lectures || [];
 
   const createLectureMutation = useMutation({
     mutationFn: ({ lectureTitle, id }) => createLecture({ lectureTitle, id }),
     onSuccess: () => {
-      toast.success("Lecture Created Successfully");
-      queryClient.invalidateQueries(["courseLectures", id]);
-      queryClient.invalidateQueries(["course", id]);
+      toast.success("Lecture created successfully");
+      queryClient.invalidateQueries({ queryKey: ["courseLectures", id] });
+      queryClient.invalidateQueries({ queryKey: ["course", id] });
+      queryClient.invalidateQueries({ queryKey: ["instructorCourses"] });
       setLectureTitle("");
     },
     onError: (error) => {
-      toast.error(error?.response?.data?.message || "Failed to create Lecture");
+      toast.error(
+        error?.message || error?.response?.data?.message || "Failed to create lecture"
+      );
     },
   });
 
-  const lectureCreateHandler = () => {
-    if (!lectureTitle.trim()) return toast.error("Please enter a title");
-    createLectureMutation.mutate({ lectureTitle, id });
+  const lectureCreateHandler = (e) => {
+    e.preventDefault();
+    if (!lectureTitle.trim()) {
+      toast.error("Please enter a lecture title");
+      return;
+    }
+    createLectureMutation.mutate({ lectureTitle: lectureTitle.trim(), id });
   };
 
   return (
-    <div className="min-h-screen dark:bg-slate-900 dark:text-gray-100 p-8">
-      <div className="bg-slate-100 dark:bg-slate-800 rounded-lg p-6 mb-8">
-        <h1 className="text-2xl font-bold mb-2 dark:text-white">
-          Let's Add Lectures For Your Course...
+    <div className="max-w-3xl space-y-6">
+      <div className="space-y-1 pb-5 border-b">
+        <Link
+          to={`/admin/courses/${id}`}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground mb-1"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to course
+        </Link>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          Course lectures
         </h1>
-        <p className="text-slate-600 dark:text-slate-400">
-          Add and manage the lectures below.
+        <p className="text-sm text-muted-foreground">
+          Add lecture titles first, then edit each lecture to upload its video
+          and preview settings.
         </p>
       </div>
 
-      <div className="space-y-4 mb-8">
-        <label className="block text-sm font-medium dark:text-slate-300">
-          Title
-        </label>
-        <input
-          type="text"
-          className="w-full p-2 border rounded-lg dark:bg-slate-800 dark:border-slate-700 dark:text-slate-100 dark:placeholder-gray-400 focus:ring-2 focus:ring-slate-500 dark:focus:ring-slate-700"
-          placeholder="Enter a title for your lecture"
-          name="lectureTitle"
-          value={lectureTitle}
-          onChange={(e) => setLectureTitle(e.target.value)}
-        />
-      </div>
-
-      <div className="flex gap-4 mb-10">
-        <button
-          onClick={() => navigate(`/admin/courses/${id}`)}
-          className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 dark:bg-gray-700 dark:hover:bg-gray-800 transition-colors"
-        >
-          Back to Course
-        </button>
-        <button
-          onClick={lectureCreateHandler}
-          className="px-4 py-2 bg-black text-white rounded-lg hover:bg-green-700 dark:bg-green-700 dark:hover:bg-green-800 transition-colors flex items-center gap-2"
-        >
-          {createLectureMutation.isPending ? (
-            <>
-              <Loader2 className="animate-spin w-5 h-5 mr-2 text-white" />
-              Creating
-            </>
-          ) : (
-            "Create Lecture"
-          )}
-        </button>
-      </div>
-
-      <div className="font-semibold text-xl text-gray-600 font-serif">
-        Total Lectures: <span className="text-2xl">{finalLectures.length}</span>
-        <p className="mt-2 font-sans font-bold text-2xl text-black">
-          {finalLectures.length === 0 ? "No lectures available" : ""}
-        </p>
-      </div>
-
-      {/* ✅ Display list of lectures */}
-      <ul className="space-y-4 mt-6">
-        {finalLectures.map((lecture) => (
-          <li
-            key={lecture._id}
-            className="flex justify-between items-center p-4 border rounded-lg bg-white dark:bg-slate-800 dark:border-slate-700"
+      {/* Add lecture form */}
+      <form
+        onSubmit={lectureCreateHandler}
+        className="rounded-lg border bg-card p-5 space-y-3"
+      >
+        <Label htmlFor="lectureTitle">New lecture title</Label>
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <Input
+            id="lectureTitle"
+            type="text"
+            placeholder="e.g., Introduction to the course"
+            value={lectureTitle}
+            onChange={(e) => setLectureTitle(e.target.value)}
+          />
+          <Button
+            type="submit"
+            disabled={createLectureMutation.isPending}
+            className="shrink-0"
           >
-            <div>
-              <h1 className="text-lg font-semibold text-black dark:text-white">
-                {lecture.lectureTitle}
-              </h1>
-            </div>
-            <button
-              onClick={() => {
-                const lectureId = lecture._id;
-                navigate(`/admin/courses/${id}/lecture/${lectureId}`);
-              }}
-              className="px-3 py-1 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition"
-            >
-              Edit
-            </button>
-          </li>
-        ))}
-      </ul>
+            {createLectureMutation.isPending ? (
+              <>
+                <Loader2 className="animate-spin h-4 w-4 mr-1.5" />
+                Adding...
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4 mr-1.5" />
+                Add lecture
+              </>
+            )}
+          </Button>
+        </div>
+      </form>
+
+      {/* Lecture list */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-foreground">Curriculum</h2>
+          <span className="text-xs text-muted-foreground">
+            {finalLectures.length} lecture{finalLectures.length === 1 ? "" : "s"}
+          </span>
+        </div>
+
+        {isLoading ? (
+          <div className="py-10 flex items-center justify-center text-sm text-muted-foreground gap-2">
+            <Loader2 className="h-4 w-4 animate-spin text-primary" />
+            Loading lectures...
+          </div>
+        ) : finalLectures.length === 0 ? (
+          <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
+            No lectures added yet. Create your first lecture above.
+          </div>
+        ) : (
+          <ul className="rounded-lg border bg-card divide-y overflow-hidden">
+            {finalLectures.map((lecture, idx) => (
+              <li
+                key={lecture._id}
+                className="px-4 py-3.5 flex items-center justify-between gap-4 hover:bg-muted/40 transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <PlayCircle className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">
+                      {idx + 1}. {lecture.lectureTitle}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {lecture.videoUrl ? formatDuration(lecture.duration) : "No video uploaded"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {lecture.isFree && (
+                    <Badge variant="outline" className="text-[10px]">
+                      Free preview
+                    </Badge>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      navigate(`/admin/courses/${id}/lecture/${lecture._id}`)
+                    }
+                  >
+                    <Edit2 className="h-3.5 w-3.5 mr-1.5" />
+                    Edit
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 };

@@ -11,178 +11,290 @@ import {
   DialogClose,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Label } from "@radix-ui/react-label";
+import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { useMutation } from "@tanstack/react-query";
+import { Badge } from "@/components/ui/badge";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useDispatch, useSelector } from "react-redux";
 import { loadUser, updateUser } from "@/api/authApi";
+import { updateUserProfile } from "@/features/authSlice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Loader2, Mail, Pencil, Shield } from "lucide-react";
 import ProfileCourseCard from "@/components/ui/CourseCardsProfile";
+import { getInitials } from "@/lib/utils";
+import { Link } from "react-router-dom";
 
 const ProfileSkeleton = () => (
-  <div className="w-full max-w-6xl mx-auto px-6 pt-16 animate-pulse">
-    <div className="h-6 w-32 mb-6 rounded bg-gray-300 dark:bg-gray-700" />
-    <div className="flex flex-col sm:flex-row items-start gap-6">
-      <div className="h-32 w-32 rounded-full bg-gray-300 dark:bg-gray-700" />
-      <div className="space-y-4 w-full">
-        <div className="h-4 w-40 rounded bg-gray-300 dark:bg-gray-700" />
-        <div className="h-4 w-60 rounded bg-gray-300 dark:bg-gray-700" />
-        <div className="h-4 w-32 rounded bg-gray-300 dark:bg-gray-700" />
-        <div className="h-10 w-36 rounded bg-gray-300 dark:bg-gray-700" />
+  <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+    <div className="rounded-lg border bg-card p-6 flex flex-col sm:flex-row gap-6 items-start">
+      <Skeleton className="h-20 w-20 rounded-full shrink-0" />
+      <div className="space-y-3 flex-1 w-full">
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-4 w-64" />
+        <Skeleton className="h-9 w-28" />
       </div>
     </div>
-    <div className="mt-10">
-      <div className="h-6 w-60 mb-6 rounded bg-gray-300 dark:bg-gray-700" />
-      <div className="flex flex-wrap gap-4">
-        {[...Array(2)].map((_, i) => (
-          <div
-            key={i}
-            className="h-52 w-64 rounded-lg bg-gray-300 dark:bg-gray-700"
-          />
-        ))}
-      </div>
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+      {[1, 2, 3].map((i) => (
+        <Skeleton key={i} className="h-56 w-full rounded-lg" />
+      ))}
     </div>
   </div>
 );
 
 const Profile = () => {
+  const dispatch = useDispatch();
+  const queryClient = useQueryClient();
+  const authUserId = useSelector((state) => state.auth.user?._id);
+
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [name, setName] = useState("");
-  const [profilePhoto, setProfilePhoto] = useState("");
-  const loadUserMutation = useMutation({
-    mutationFn: loadUser,
-    onSuccess: (data) => {
-      console.log(data);
-    },
-    onError: (error) => {
-      console.error("Failed to load user:", error);
-    },
+  const [profilePhoto, setProfilePhoto] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState("");
+
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ["currentUserProfile", authUserId],
+    queryFn: loadUser,
+    enabled: Boolean(authUserId),
   });
 
-  const { isLoading, data } = loadUserMutation;
+  const user = data?.user;
 
   useEffect(() => {
-    loadUserMutation.mutate();
-  }, []);
+    if (dialogOpen && user) {
+      setName(user.name || "");
+      setProfilePhoto(null);
+      setPhotoPreview(user.photoUrl || "");
+    }
+  }, [dialogOpen, user]);
+
+  useEffect(() => {
+    if (!profilePhoto) return;
+    const objectUrl = URL.createObjectURL(profilePhoto);
+    setPhotoPreview(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [profilePhoto]);
 
   const updateUserMutation = useMutation({
     mutationFn: updateUser,
-    onSuccess: (data) => {
-      toast.success(data.message);
-      loadUserMutation.mutate();
+    onSuccess: (response) => {
+      if (response?.user) {
+        dispatch(
+          updateUserProfile({
+            name: response.user.name,
+            photoUrl: response.user.photoUrl,
+          })
+        );
+      }
+      queryClient.invalidateQueries({
+        queryKey: ["currentUserProfile", authUserId],
+      });
+      toast.success(response?.message || "Profile updated successfully");
+      setDialogOpen(false);
     },
     onError: (error) => {
-      toast.error("Failed to update profile");
-      console.log("Error from updateUserMutation:", error);
+      toast.error(error?.message || "Failed to update profile");
     },
   });
 
-  const handleFormSubmit = async (e) => {
+  const handleFormSubmit = (e) => {
     e.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      toast.error("Name cannot be empty");
+      return;
+    }
+    if (trimmedName.length < 2 || trimmedName.length > 50) {
+      toast.error("Name must be between 2 and 50 characters");
+      return;
+    }
+
     const formData = new FormData();
-    formData.append("name", name);
-    formData.append("profilePhoto", profilePhoto);
+    formData.append("name", trimmedName);
+    if (profilePhoto) {
+      formData.append("profilePhoto", profilePhoto);
+    }
     updateUserMutation.mutate(formData);
   };
 
-  const { isPending } = updateUserMutation;
+  if (isLoading) return <ProfileSkeleton />;
 
-  if (isLoading || !data) return <ProfileSkeleton />;
+  if (isError || !user) {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-20 text-center space-y-4">
+        <p className="text-base font-medium text-foreground">
+          Unable to load your profile
+        </p>
+        <Button variant="outline" size="sm" onClick={() => refetch()}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  const enrolledCourses = (user.enrolledCourses || []).filter(
+    (c) => c && c._id
+  );
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-6 pt-16">
-      <h2 className="text-3xl font-extrabold mb-6 text-transparent bg-clip-text bg-gradient-to-r from-purple-600 via-pink-500 to-red-500">
-        PROFILE
-      </h2>
-      <div className="flex flex-col sm:flex-row items-start gap-6 bg-white dark:bg-gray-900 shadow-2xl p-6 rounded-2xl transform transition-transform hover:scale-[1.02] duration-500">
-        <Avatar className="h-32 w-32 shadow-xl ring-2 ring-purple-400">
-          <AvatarImage src={data?.user.photoUrl} />
-          <AvatarFallback>GR</AvatarFallback>
-        </Avatar>
-        <div className="space-y-2 w-full">
-          <p className="text-gray-800 dark:text-gray-100 text-lg font-semibold">
-            Name: <span className="font-normal text-gray-600 dark:text-gray-300">{data?.user.name}</span>
-          </p>
-          <p className="text-gray-800 dark:text-gray-100 text-lg font-semibold">
-            Email: <span className="font-normal text-gray-600 dark:text-gray-300">{data?.user.email}</span>
-          </p>
-          <p className="text-gray-800 dark:text-gray-100 text-lg font-semibold">
-            Role: <span className="font-normal text-gray-600 dark:text-gray-300">{data?.user.role.toUpperCase()}</span>
-          </p>
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button variant="outline">Edit Profile</Button>
-            </DialogTrigger>
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-10">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          Profile
+        </h1>
+        <p className="text-sm text-muted-foreground mt-1">
+          Manage your account details and view enrolled courses.
+        </p>
+      </div>
 
-            <DialogContent className="sm:max-w-[425px]">
-              <form onSubmit={handleFormSubmit}>
-                <DialogHeader>
-                  <DialogTitle>Edit profile</DialogTitle>
-                  <DialogDescription>
-                    Make changes to your profile here. Click save when you're done.
-                  </DialogDescription>
-                </DialogHeader>
+      {/* Account Card */}
+      <section className="rounded-lg border bg-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 min-w-0">
+          <Avatar className="h-20 w-20 border shrink-0">
+            <AvatarImage
+              src={user.photoUrl || undefined}
+              alt={user.name || "User avatar"}
+              className="object-cover"
+            />
+            <AvatarFallback className="text-xl font-medium bg-accent text-accent-foreground">
+              {getInitials(user.name)}
+            </AvatarFallback>
+          </Avatar>
 
-                <div className="grid gap-4">
-                  <div className="grid gap-3">
-                    <Label htmlFor="name-1">Name</Label>
-                    <Input
-                      id="name-1"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      name="name"
-                      placeholder="Enter your Name..."
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-xl font-semibold text-foreground truncate">
+                {user.name}
+              </h2>
+              <Badge variant="secondary" className="capitalize text-xs">
+                <Shield className="h-3 w-3 mr-1" />
+                {user.role || "student"}
+              </Badge>
+            </div>
+            <p className="text-sm text-muted-foreground flex items-center gap-1.5 truncate">
+              <Mail className="h-3.5 w-3.5 shrink-0" />
+              {user.email}
+            </p>
+          </div>
+        </div>
+
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogTrigger asChild>
+            <Button variant="outline" size="sm" className="w-fit shrink-0">
+              <Pencil className="h-3.5 w-3.5 mr-1.5" />
+              Edit profile
+            </Button>
+          </DialogTrigger>
+
+          <DialogContent className="sm:max-w-[440px]">
+            <form onSubmit={handleFormSubmit}>
+              <DialogHeader>
+                <DialogTitle>Edit profile</DialogTitle>
+                <DialogDescription>
+                  Update your display name or upload a new profile photo.
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="grid gap-4 py-5">
+                <div className="flex items-center gap-4">
+                  <Avatar className="h-14 w-14 border">
+                    <AvatarImage
+                      src={photoPreview || undefined}
+                      alt="Profile preview"
+                      className="object-cover"
                     />
-                  </div>
-                  <div className="grid gap-3">
-                    <Label htmlFor="username-1">Profile Image</Label>
+                    <AvatarFallback className="bg-accent text-accent-foreground font-medium">
+                      {getInitials(name || user.name)}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex-1 min-w-0">
+                    <Label htmlFor="profile-photo" className="text-sm">
+                      Profile photo (optional)
+                    </Label>
                     <Input
+                      id="profile-photo"
                       type="file"
-                      onChange={(e) => setProfilePhoto(e.target.files[0])}
                       accept="image/*"
+                      className="mt-1.5 text-xs"
+                      onChange={(e) =>
+                        setProfilePhoto(e.target.files?.[0] || null)
+                      }
                     />
                   </div>
                 </div>
 
-                <DialogFooter className="mt-4">
-                  <DialogClose asChild>
-                    <Button id="closeDialog" variant="outline" type="button">
-                      Cancel
-                    </Button>
-                  </DialogClose>
-                  <Button type="submit" disabled={isPending} className="bg-gray-800">
-                    {isPending ? (
-                      <>
-                        <Loader2 className="animate-spin h-4 w-4 mr-2 text-white bg-gray-700" />
-                        Saving...
-                      </>
-                    ) : (
-                      "Save Changes"
-                    )}
-                  </Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
-        </div>
-      </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="profile-name">Full name</Label>
+                  <Input
+                    id="profile-name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Enter your name"
+                  />
+                </div>
 
-      <div className="mt-12 pt-8 border-t border-border">
-        <h3 className="text-3xl font-semibold text-transparent bg-clip-text bg-gradient-to-r from-pink-500 to-violet-500 mb-6">
-          Enrolled Courses
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {data?.user.enrolledCourses.length === 0 ? (
-            <p className="font-extrabold text-3xl text-gray-800 mt-5">
-              You haven't enrolled yet..
-            </p>
-          ) : (
-            data?.user.enrolledCourses.map((course) => (
-              <ProfileCourseCard key={course._id} course={course} />
-            ))
-          )}
+                <div className="grid gap-1.5">
+                  <Label htmlFor="profile-email">Email</Label>
+                  <Input
+                    id="profile-email"
+                    value={user.email}
+                    disabled
+                    className="bg-muted text-muted-foreground"
+                  />
+                </div>
+              </div>
+
+              <DialogFooter>
+                <DialogClose asChild>
+                  <Button variant="outline" type="button">
+                    Cancel
+                  </Button>
+                </DialogClose>
+                <Button type="submit" disabled={updateUserMutation.isPending}>
+                  {updateUserMutation.isPending ? (
+                    <>
+                      <Loader2 className="animate-spin h-4 w-4 mr-2" />
+                      Saving...
+                    </>
+                  ) : (
+                    "Save changes"
+                  )}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </section>
+
+      {/* Enrolled Courses */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-foreground">
+            Enrolled courses
+          </h2>
+          <span className="text-xs text-muted-foreground">
+            {enrolledCourses.length} total
+          </span>
         </div>
-      </div>
+
+        {enrolledCourses.length === 0 ? (
+          <div className="rounded-lg border bg-card p-10 text-center space-y-3">
+            <p className="text-sm font-medium text-foreground">
+              You have not enrolled in any courses yet
+            </p>
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/course/search-courses">Browse catalog</Link>
+            </Button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {enrolledCourses.map((course) => (
+              <ProfileCourseCard key={course._id} course={course} />
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 };

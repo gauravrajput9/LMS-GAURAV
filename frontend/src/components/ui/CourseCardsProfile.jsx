@@ -2,29 +2,41 @@ import React from "react";
 import { Link } from "react-router-dom";
 
 const ProfileCourseCard = ({ course }) => {
-  if (!course) return null;
+  if (!course?._id) return null;
 
   return (
-    <div className="bg-white dark:bg-gray-900 shadow-xl rounded-2xl overflow-hidden hover:shadow-2xl transform hover:scale-105 transition-transform duration-300 border border-gray-200 dark:border-gray-800">
-      <Link to={`/course-details/${course._id}`} className="block">
-        <img
-          src={course.courseImage || "/default-course-image.jpg"}
-          alt={course.courseTitle}
-          className="w-full h-48 object-cover rounded-t-2xl"
-        />
-        <div className="p-4">
-          <h2 className="text-xl font-bold mb-1 text-gray-900 dark:text-white">
-            {course.courseTitle}
-          </h2>
-          <p className="text-sm text-gray-600 dark:text-gray-400 mb-2 italic">
-            {course.category}
-          </p>
-          <div className="text-sm text-gray-500 dark:text-gray-400">
-            By: <span className="font-semibold">{course.creator?.name || "Unknown"}</span>
+    <Link
+      to={`/course-details/${course._id}`}
+      className="group flex flex-col h-full rounded-lg border bg-card overflow-hidden transition-shadow duration-200 hover:shadow-md"
+    >
+      <div className="aspect-video w-full overflow-hidden bg-muted shrink-0">
+        {course.courseImage ? (
+          <img
+            src={course.courseImage}
+            alt={course.courseTitle}
+            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+            loading="lazy"
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-xs text-muted-foreground">
+            No thumbnail
           </div>
-        </div>
-      </Link>
-    </div>
+        )}
+      </div>
+      <div className="p-4 flex flex-col gap-1.5 flex-1">
+        {course.category && (
+          <span className="text-[11px] font-medium text-muted-foreground">
+            {course.category}
+          </span>
+        )}
+        <h3 className="text-[15px] font-semibold text-foreground line-clamp-2 group-hover:text-primary transition-colors">
+          {course.courseTitle}
+        </h3>
+        <p className="text-xs text-muted-foreground mt-auto pt-2">
+          By {course.creator?.name || "Instructor"}
+        </p>
+      </div>
+    </Link>
   );
 };
 

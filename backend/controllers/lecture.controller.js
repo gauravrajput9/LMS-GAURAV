@@ -6,6 +6,12 @@ import {
   uploadFile,
 } from "../utils/Cloudinary.js";
 
+const isCourseOwnerOrAdmin = (course, user) => {
+  return (
+    course.creator?.toString() === user._id.toString() || user.role === "admin"
+  );
+};
+
 export const createLecture = async (req, res) => {
   
 
@@ -20,24 +26,30 @@ export const createLecture = async (req, res) => {
       });
     }
 
-    const existingLecture = await Lecture.findOne({ lectureTitle });
+    const existingLecture = await Lecture.findOne({ lectureTitle: lectureTitle.trim(), courseId });
     if (existingLecture) {
       return res.status(409).json({
-        // Conflict
-        message: "The Lecture Already Exists",
+        message: "A lecture with this title already exists in this course",
         success: false,
       });
     }
 
     const course = await Course.findById(courseId);
     if (!course) {
-      return res.status(204).json({
+      return res.status(404).json({
         message: "Course not found",
         success: false,
       });
     }
 
-    const lecture = await Lecture.create({ lectureTitle, courseId });
+    if (!isCourseOwnerOrAdmin(course, req.user)) {
+      return res.status(403).json({
+        message: "Not authorized to manage lectures for this course",
+        success: false,
+      });
+    }
+
+    const lecture = await Lecture.create({ lectureTitle: lectureTitle.trim(), courseId });
     course.lectures.push(lecture._id);
     await course.save();
 
@@ -66,6 +78,13 @@ export const getCourseLectures = async (req, res) => {
     if (!course) {
       return res.status(404).json({
         message: "Course not found",
+        success: false,
+      });
+    }
+
+    if (!isCourseOwnerOrAdmin(course, req.user)) {
+      return res.status(403).json({
+        message: "Not authorized to view lectures for this course",
         success: false,
       });
     }
@@ -113,9 +132,9 @@ export const editLecture = async (req, res) => {
     const { lectureTitle, description, isVideoFree } = req.body;
     const filePath = req.file?.path;
 
-    if (!lectureTitle || !filePath) {
+    if (!lectureTitle || !lectureTitle.trim()) {
       return res.status(400).json({
-        message: "Lecture Title and Video File are mandatory",
+        message: "Lecture title is required",
         success: false,
       });
     }
@@ -128,22 +147,42 @@ export const editLecture = async (req, res) => {
       });
     }
 
-    if (lecture.videoUrl) {
-      const publicId = extractPublicId(lecture.videoUrl);
-      await deleteOldImage(publicId);
+    const ownerCourse = await Course.findById(id);
+    if (!ownerCourse || !isCourseOwnerOrAdmin(ownerCourse, req.user)) {
+      return res.status(403).json({
+        message: "Not authorized to edit this lecture",
+        success: false,
+      });
     }
 
-    const cloudinaryResponse = await uploadFile(filePath);
-    console.log(cloudinaryResponse)
-    const videoUrl = cloudinaryResponse.secure_url;
-    const newPublicId = extractPublicId(videoUrl);
+    if (filePath) {
+      if (lecture.publicId) {
+        await deleteVideoFromCloudinary(lecture.publicId);
+      } else if (lecture.videoUrl) {
+        const publicId = extractPublicId(lecture.videoUrl);
+        if (publicId) {
+          await deleteVideoFromCloudinary(publicId);
+        }
+      }
 
-    lecture.videoUrl = videoUrl;
-    lecture.duration = cloudinaryResponse.duration
-    lecture.publicId = newPublicId;
-    lecture.lectureTitle = lectureTitle;
-    if (description) lecture.description = description;
-    if (isVideoFree !== undefined) lecture.isFree = isVideoFree;
+      const cloudinaryResponse = await uploadFile(filePath);
+      if (!cloudinaryResponse?.secure_url) {
+        return res.status(500).json({
+          message: "Failed to upload video file",
+          success: false,
+        });
+      }
+      const videoUrl = cloudinaryResponse.secure_url;
+      lecture.videoUrl = videoUrl;
+      lecture.duration = cloudinaryResponse.duration;
+      lecture.publicId = extractPublicId(videoUrl);
+    }
+
+    lecture.lectureTitle = lectureTitle.trim();
+    if (description !== undefined) lecture.description = description;
+    if (isVideoFree !== undefined) {
+      lecture.isFree = isVideoFree === true || isVideoFree === "true";
+    }
 
     await lecture.save();
 
@@ -174,7 +213,7 @@ export const getEditingLecture = async (req, res) => {
   try {
     const lecture = await Lecture.findById(req.params.lectureId);
     if (!lecture) {
-      return res.status(204).json({
+      return res.status(404).json({
         success: false,
         message: "Lecture not found",
       });
@@ -200,9 +239,24 @@ export const deleteLecture = async (req, res) => {
   try {
     const { id, lectureId } = req.params;
 
+    const course = await Course.findById(id);
+    if (!course) {
+      return res.status(404).json({
+        message: "Course not found for this lecture",
+        success: false,
+      });
+    }
+
+    if (!isCourseOwnerOrAdmin(course, req.user)) {
+      return res.status(403).json({
+        message: "Not authorized to delete lectures from this course",
+        success: false,
+      });
+    }
+
     const lecture = await Lecture.findByIdAndDelete(lectureId);
     if (!lecture) {
-      return res.status(204).json({
+      return res.status(404).json({
         message: "Lecture not found",
         success: false,
       });
@@ -212,18 +266,11 @@ export const deleteLecture = async (req, res) => {
       await deleteVideoFromCloudinary(lecture.publicId);
     }
 
-    const course = await Course.findByIdAndUpdate(
+    await Course.findByIdAndUpdate(
       id,
       { $pull: { lectures: lectureId } },
       { new: true }
     );
-
-    if (!course) {
-      return res.status(204).json({
-        message: "Course not found for this lecture",
-        success: false,
-      });
-    }
 
     return res.status(200).json({
       message: "Lecture deleted successfully",
@@ -248,8 +295,15 @@ export const handlePublish = async (req, res) => {
 
     const course = await Course.findById(id);
     if (!course) {
-      return res.status(204).json({
+      return res.status(404).json({
         message: "Course not found",
+        success: false,
+      });
+    }
+
+    if (!isCourseOwnerOrAdmin(course, req.user)) {
+      return res.status(403).json({
+        message: "Not authorized to update publish status for this course",
         success: false,
       });
     }

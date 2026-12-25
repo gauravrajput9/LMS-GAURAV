@@ -67,17 +67,19 @@ export const updateLectureProgress = async (req, res) => {
         }
 
         // update the course completed status if all the lectures are viewed
-        const course = await Course.findById(id)
-        const courseLecturesLength = course.lectures.length
-
-        const lectureProgressLength = courseProgress.lectureProgress.filter((lecture) => lecture.viewed).length
-
-        if (lectureProgressLength === courseLecturesLength) {
-            courseProgress.completed = true
+        const course = await Course.findById(id);
+        if (!course) {
+            return res.status(404).json({ message: "Course not found" });
         }
-        await courseProgress.save()
+        const courseLecturesLength = course.lectures.length;
 
-        return res.status(200).send("Course Progress updated Successfully")
+        const lectureProgressLength = courseProgress.lectureProgress.filter((lecture) => lecture.viewed).length;
+
+        courseProgress.completed =
+            courseLecturesLength > 0 && lectureProgressLength === courseLecturesLength;
+        await courseProgress.save();
+
+        return res.status(200).json({ message: "Course progress updated successfully" });
     } catch (error) {
         console.log("Update Course Progress Error: ", error)
         return res.status(500).send("Error While Updating the Course Progress")
@@ -136,7 +138,8 @@ export const markAsInCompleted = async (req, res) => {
 
         return res.status(200).send("Course marked as Incompleted")
     } catch (error) {
-        console.log(error)
+        console.log(error);
+        return res.status(500).json({ message: "Cannot mark course as incomplete" });
     }
 }
 

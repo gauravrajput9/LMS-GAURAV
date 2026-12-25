@@ -1,6 +1,6 @@
+import "dotenv/config";
 import express from "express";
 import cors from "cors";
-import dotenv from "dotenv";
 import { connectDb } from "./database/db.js";
 import cookieParser from "cookie-parser";
 import userRouter from "./routes/user.route.js";
@@ -8,11 +8,8 @@ import courseRouter from "./routes/course.routes.js";
 import purchaseRouter from "./routes/purchaseCourse.routes.js";
 import courseProgressRouter from "./routes/courseProgress.routes.js";
 
-dotenv.config();
-
 const app = express();
 
-// ⚠️ Must be BEFORE express.json()
 app.use("/purchase/webhook", express.raw({ type: "application/json" }));
 
 const allowedOrigins = [
@@ -30,7 +27,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
-// ✅ Routes
+
 app.use("/user", userRouter);
 app.use("/course", courseRouter);
 app.use("/purchase", purchaseRouter);

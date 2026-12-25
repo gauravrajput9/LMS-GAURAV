@@ -5,10 +5,12 @@ import { Outlet } from "react-router-dom";
 
 const MainLayout = () => {
   return (
-    <div>
+    <div className="min-h-screen flex flex-col bg-background text-foreground">
       <Navbar />
-      <Outlet />
-      {/* <Footer /> */}
+      <main className="flex-1">
+        <Outlet />
+      </main>
+      <Footer />
     </div>
   );
 };

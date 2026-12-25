@@ -22,10 +22,6 @@ const lectureSchema = new mongoose.Schema(
     },
     videoUrl: {
       type: String,
-      // required: true,
-    },
-    publicId: {
-      type: String,
     },
     description: {
       type: String,

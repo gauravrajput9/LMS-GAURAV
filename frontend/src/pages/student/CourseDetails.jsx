@@ -1,14 +1,28 @@
 import { createCheckoutSession } from "@/api/coursePurchaseApi";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { formatDuration, formatPrice, getInitials } from "@/lib/utils";
 import { useMutation } from "@tanstack/react-query";
-import { BadgeInfo, Lock, Unlock } from "lucide-react";
+import {
+  ArrowLeft,
+  Calendar,
+  Loader2,
+  Lock,
+  PlayCircle,
+  Users,
+} from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useSelector } from "react-redux";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
 const CourseDetails = ({ course, purchased, id }) => {
   const { lectures = [], creator = {} } = course || {};
-  const [selectedVideoUrl, setSelectedVideoUrl] = useState(null);
+  const [selectedLecture, setSelectedLecture] = useState(null);
   const navigate = useNavigate();
+  const location = useLocation();
+  const { isAuthenticated } = useSelector((state) => state.auth);
 
   const checkoutMutation = useMutation({
     mutationFn: ({ id }) => createCheckoutSession({ id }),
@@ -16,154 +30,280 @@ const CourseDetails = ({ course, purchased, id }) => {
       if (data?.url) {
         window.location.href = data.url;
       } else {
-        toast.error(data?.message || "Invalid Session");
+        toast.error(data?.message || "Could not start checkout session");
       }
     },
     onError: (error) => {
-      console.log(error);
-      toast.error(error?.message || "Cannot create Session");
+      toast.error(error?.message || "Failed to start checkout");
     },
   });
 
-  const { isPending } = checkoutMutation;
-
-  const handlePaymentCheckout = () => {
+  const handlePrimaryAction = () => {
+    if (purchased) {
+      navigate(`/courseProgress/${id}`);
+      return;
+    }
+    if (!isAuthenticated) {
+      toast.info("Please log in to enroll in this course");
+      navigate("/login?tab=login", { state: { from: location } });
+      return;
+    }
     checkoutMutation.mutate({ id });
   };
 
-  return (
-    <div className="bg-neutral-100 dark:bg-zinc-900 min-h-screen flex justify-center px-4 sm:px-6 md:px-12 lg:px-20 py-10">
-      <div className="w-full max-w-screen-xl space-y-10">
-        {/* Header */}
-        <div className="bg-gray-900 text-white p-6 sm:p-8 rounded-lg shadow-md space-y-3">
-          <h1 className="text-3xl sm:text-4xl font-bold">
-            {course.courseTitle}
-          </h1>
-          <h2 className="text-lg sm:text-xl text-gray-300">
-            {course.subtitle}
-          </h2>
-          <p className="text-base sm:text-lg">
-            Created by{" "}
-            <span className="font-semibold text-indigo-300">
-              {creator.name}
-            </span>
-          </p>
-          <p className="text-sm text-gray-400 flex items-center gap-1 flex-wrap">
-            <BadgeInfo size={16} className="text-indigo-400 mr-1" />
-            Last Updated:{" "}
-            <span className="text-white font-medium">
-              {new Date(course.updatedAt).toLocaleString()}
-            </span>
-          </p>
-          <p className="text-sm text-gray-400">
-            Students Enrolled: {course.enrolledStudents?.length || 0}
-          </p>
-        </div>
+  const handleSelectLecture = (lecture) => {
+    if (lecture.isFree || purchased) {
+      if (!lecture.videoUrl) {
+        toast.error("Video is not uploaded for this lecture yet");
+        return;
+      }
+      setSelectedLecture(lecture);
+    } else {
+      toast.error("This lecture is locked. Enroll to watch all lectures.");
+    }
+  };
 
-        {/* Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 sm:gap-10">
-          {/* Description + Lectures */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Description */}
-            <div className="bg-slate-100 dark:bg-zinc-800 p-5 sm:p-6 rounded-lg shadow-sm border border-slate-200 dark:border-zinc-700">
-              <h3 className="text-xl sm:text-2xl font-semibold text-slate-800 dark:text-white mb-2">
-                {course.description}
-              </h3>
+  const freeCount = lectures.filter((l) => l.isFree).length;
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+      <Link
+        to="/course/search-courses"
+        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground mb-6 transition-colors"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Back to courses
+      </Link>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+        {/* Main Column */}
+        <div className="lg:col-span-2 space-y-8">
+          {/* Course Header */}
+          <div className="space-y-4 pb-8 border-b">
+            <div className="flex flex-wrap items-center gap-2">
+              {course.category && (
+                <Badge variant="secondary" className="font-medium">
+                  {course.category}
+                </Badge>
+              )}
+              {course.courseLevel && (
+                <Badge variant="outline" className="font-medium">
+                  {course.courseLevel}
+                </Badge>
+              )}
             </div>
 
-            {/* Lectures List */}
-            <div className="bg-white p-5 sm:p-6 rounded-lg shadow-sm border-l-4 border-indigo-400">
-              <h3 className="text-xl sm:text-2xl font-semibold text-gray-800 mb-4">
-                Course Content
-              </h3>
-              <p className="text-sm text-gray-500 mb-4">
-                Lectures: {lectures.length}
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground leading-tight">
+              {course.courseTitle}
+            </h1>
+
+            {course.subtitle && (
+              <p className="text-base text-muted-foreground leading-relaxed">
+                {course.subtitle}
               </p>
+            )}
 
-              {lectures.length > 0 ? (
-                <div className="divide-y divide-gray-200">
-                  {lectures.map((lecture, index) => (
-                    <div
-                      key={lecture._id}
-                      className="py-4 flex flex-col sm:flex-row justify-between sm:items-center gap-2 hover:bg-gray-50 transition"
-                    >
-                      <span
-                        onClick={() => {
-                          if (lecture.isFree || purchased) {
-                            setSelectedVideoUrl(lecture.videoUrl);
-                          } else {
-                            toast.error(
-                              "This lecture is locked. Please purchase the course."
-                            );
-                          }
-                        }}
-                        className="text-gray-800 font-medium flex items-center gap-2 cursor-pointer"
-                      >
-                        {lecture.isFree || purchased ? (
-                          <Unlock size={16} className="text-green-500" />
-                        ) : (
-                          <Lock size={16} className="text-red-500" />
-                        )}
-                        {index + 1}. {lecture.lectureTitle}
-                      </span>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-2 text-sm text-muted-foreground">
+              <div className="flex items-center gap-2">
+                <Avatar className="h-7 w-7 border">
+                  <AvatarImage
+                    src={creator?.photoUrl || undefined}
+                    alt={creator?.name || "Instructor"}
+                    className="object-cover"
+                  />
+                  <AvatarFallback className="text-[11px] bg-accent text-accent-foreground">
+                    {getInitials(creator?.name)}
+                  </AvatarFallback>
+                </Avatar>
+                <span>
+                  Created by{" "}
+                  <strong className="font-medium text-foreground">
+                    {creator?.name || "Instructor"}
+                  </strong>
+                </span>
+              </div>
 
-                      <span className="text-sm text-gray-500">
-                        {lecture.duration || 0} sec
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-gray-500 text-center py-4">
-                  No lectures available yet.
-                </p>
+              <span className="inline-flex items-center gap-1.5">
+                <Users className="h-4 w-4" />
+                {course.enrolledStudents?.length || 0} enrolled
+              </span>
+
+              {course.updatedAt && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Calendar className="h-4 w-4" />
+                  Updated {new Date(course.updatedAt).toLocaleDateString()}
+                </span>
               )}
             </div>
           </div>
 
-          {/* Right Video + CTA */}
-          <div className="rounded-lg overflow-hidden shadow-lg">
-            <div className="bg-gradient-to-br from-violet-600 to-indigo-600 p-5 sm:p-6 h-full flex flex-col justify-between text-white space-y-4">
-              <div className="w-full aspect-video bg-black rounded overflow-hidden">
+          {/* Description */}
+          {course.description && (
+            <section className="space-y-3">
+              <h2 className="text-lg font-semibold text-foreground">
+                About this course
+              </h2>
+              <p className="text-sm sm:text-[15px] text-muted-foreground leading-relaxed whitespace-pre-line">
+                {course.description}
+              </p>
+            </section>
+          )}
+
+          {/* Curriculum */}
+          <section className="space-y-4">
+            <div className="flex items-baseline justify-between gap-4">
+              <h2 className="text-lg font-semibold text-foreground">
+                Course curriculum
+              </h2>
+              <span className="text-xs text-muted-foreground">
+                {lectures.length} lecture{lectures.length === 1 ? "" : "s"}
+                {freeCount > 0 ? ` · ${freeCount} free preview` : ""}
+              </span>
+            </div>
+
+            {lectures.length > 0 ? (
+              <div className="rounded-lg border bg-card divide-y overflow-hidden">
+                {lectures.map((lecture, index) => {
+                  const canWatch = Boolean(lecture.isFree || purchased);
+                  const isActive = selectedLecture?._id === lecture._id;
+                  return (
+                    <button
+                      type="button"
+                      key={lecture._id}
+                      onClick={() => handleSelectLecture(lecture)}
+                      className={`w-full px-4 py-3.5 flex items-center justify-between gap-4 text-left transition-colors ${
+                        isActive
+                          ? "bg-accent/70"
+                          : canWatch
+                            ? "hover:bg-muted/60"
+                            : "hover:bg-muted/40 opacity-85"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        {canWatch ? (
+                          <PlayCircle
+                            className={`h-4 w-4 shrink-0 ${
+                              isActive ? "text-primary" : "text-primary/80"
+                            }`}
+                          />
+                        ) : (
+                          <Lock className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        )}
+                        <span className="text-sm font-medium text-foreground truncate">
+                          {index + 1}. {lecture.lectureTitle}
+                        </span>
+                        {lecture.isFree && !purchased && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] px-1.5 py-0 text-primary border-primary/30 shrink-0"
+                          >
+                            Preview
+                          </Badge>
+                        )}
+                      </div>
+
+                      <span className="text-xs text-muted-foreground shrink-0">
+                        {formatDuration(lecture.duration)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
+                Lectures for this course have not been uploaded yet.
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Sticky Sidebar Card */}
+        <aside className="lg:sticky lg:top-24">
+          <div className="rounded-lg border bg-card overflow-hidden shadow-sm">
+            <div className="aspect-video w-full bg-muted overflow-hidden relative">
+              {selectedLecture?.videoUrl ? (
                 <video
-                  key={selectedVideoUrl}
+                  key={selectedLecture.videoUrl}
                   controls
-                  className="w-full h-full object-cover"
-                  src={selectedVideoUrl}
+                  autoPlay
+                  className="w-full h-full object-cover bg-black"
+                  src={selectedLecture.videoUrl}
                 />
+              ) : course.courseImage ? (
+                <img
+                  src={course.courseImage}
+                  alt={course.courseTitle}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-xs text-muted-foreground">
+                  No preview available
+                </div>
+              )}
+            </div>
+
+            <div className="p-5 space-y-4">
+              {selectedLecture && (
+                <p className="text-xs text-primary font-medium truncate">
+                  Previewing: {selectedLecture.lectureTitle}
+                </p>
+              )}
+
+              <div className="flex items-baseline justify-between">
+                <span className="text-2xl font-semibold tracking-tight text-foreground">
+                  {formatPrice(course.coursePrice)}
+                </span>
+                {purchased && (
+                  <Badge variant="secondary" className="text-xs font-medium">
+                    Enrolled
+                  </Badge>
+                )}
               </div>
 
-              <div>
-                <h1 className="text-lg sm:text-xl font-semibold mb-2">
-                  Watch Preview
-                </h1>
-                <p className="text-sm sm:text-base text-indigo-100 mb-4">
-                  Dive into the course before enrolling.
-                </p>
-                <button
-                  onClick={() => {
-                    if (purchased) {
-                      navigate(`/courseProgress/${id}`);
-                    } else {
-                      handlePaymentCheckout();
-                    }
-                  }}
-                  className={`w-full font-medium py-2 rounded transition ${
-                    purchased
-                      ? "bg-green-600 text-white "
-                      : "bg-white text-indigo-600 hover:bg-indigo-100"
-                  }`}
-                >
-                  {purchased
-                    ? "Continue Progress"
-                    : isPending
-                      ? "Processing..."
-                      : "Buy Now"}
-                </button>
-              </div>
+              <Button
+                className="w-full h-10"
+                onClick={handlePrimaryAction}
+                disabled={checkoutMutation.isPending}
+              >
+                {checkoutMutation.isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Redirecting to checkout...
+                  </>
+                ) : purchased ? (
+                  "Continue learning"
+                ) : (
+                  "Enroll now"
+                )}
+              </Button>
+
+              <ul className="space-y-2 pt-3 border-t text-xs text-muted-foreground">
+                <li className="flex items-center justify-between">
+                  <span>Lectures</span>
+                  <span className="font-medium text-foreground">
+                    {lectures.length}
+                  </span>
+                </li>
+                {course.courseLevel && (
+                  <li className="flex items-center justify-between">
+                    <span>Level</span>
+                    <span className="font-medium text-foreground">
+                      {course.courseLevel}
+                    </span>
+                  </li>
+                )}
+                {course.category && (
+                  <li className="flex items-center justify-between">
+                    <span>Category</span>
+                    <span className="font-medium text-foreground">
+                      {course.category}
+                    </span>
+                  </li>
+                )}
+              </ul>
             </div>
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   );

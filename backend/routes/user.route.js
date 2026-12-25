@@ -1,5 +1,6 @@
 import express from "express";
 import {
+  checkAuth,
   editUser,
   getUser,
   loginUser,
@@ -13,8 +14,9 @@ const userRouter = express.Router();
 
 userRouter.route("/register").post(registerUser);
 userRouter.route("/login").post(loginUser);
+userRouter.route("/check-auth").get(checkAuth);
 userRouter.route("/getUser").get(isAuthenticated, getUser);
-userRouter.route("/logout").get(isAuthenticated, logoutUser);
+userRouter.route("/logout").get(logoutUser);
 userRouter
   .route("/edit-user")
   .post(isAuthenticated, upload.single("profilePhoto"), editUser);

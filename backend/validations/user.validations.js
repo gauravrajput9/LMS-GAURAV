@@ -1,22 +1,27 @@
-import validator from 'validator';
-const verifyUser = async (data) =>{
+import validator from "validator";
 
-    if ([data.name, data.email, data.password].some(field => !field || field.trim === "")) {
-       return "All required fields must be provided and non-empty.";
-    }
+const verifyUser = async (data = {}) => {
+  const name = typeof data.name === "string" ? data.name.trim() : "";
+  const email = typeof data.email === "string" ? data.email.trim() : "";
+  const password = typeof data.password === "string" ? data.password : "";
 
-    if(!validator.isLength(data.name, {min: 5, max: 20})){
-        return "Name Must Be Between 5-20 characters"
-    }
+  if (!name || !email || !password.trim()) {
+    return "All required fields must be provided and non-empty.";
+  }
 
-    if(!validator.isEmail(data.email)){
-        return "Please Enter A valid Email id";
-    }
+  if (!validator.isLength(name, { min: 2, max: 50 })) {
+    return "Name must be between 2 and 50 characters.";
+  }
 
-    if(!validator.isStrongPassword(data.password)){
-        return "Please Enter A Storng password"
-    }
+  if (!validator.isEmail(email)) {
+    return "Please enter a valid email address.";
+  }
 
-    return null;
-}
+  if (!validator.isStrongPassword(password)) {
+    return "Password must be at least 8 characters and include uppercase, lowercase, a number, and a symbol.";
+  }
+
+  return null;
+};
+
 export default verifyUser;

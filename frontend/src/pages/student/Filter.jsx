@@ -1,54 +1,63 @@
 import React from "react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { COURSE_CATEGORIES } from "@/components/CategoryDropDown";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-
-const categories = [
-  { id: "Web Development", label: "Web Development" },
-  { id: "App Development", label: "App Development" },
-  { id: "Data Science", label: "Data Science" },
-  { id: "Machine Learning", label: "Machine Learning" },
-  { id: "Cloud Computing", label: "Cloud Computing" },
-  { id: "Cyber Security", label: "Cyber Security" },
-  { id: "Game Development", label: "Game Development" },
-  { id: "DevOps", label: "DevOps" },
-  { id: "Frontend Development", label: "Frontend Development" },
-];
-
-
-const Filter = ({ selectedCategories = [], onCategoryChange, sortBy, onSortChange }) => {
-   
+const Filter = ({
+  selectedCategories = [],
+  onCategoryChange,
+  sortBy,
+  onSortChange,
+}) => {
   return (
-    <div className="w-full p-4 space-y-6 bg-gray-100 dark:bg-gray-900 rounded-lg">
-      {/* Sort Section */}
+    <div className="space-y-6">
+      {/* Sort */}
       <div className="space-y-2">
-        <h2 className="text-lg font-semibold">Sort by</h2>
-        <Select value={sortBy} onValueChange={onSortChange}>
-          <SelectTrigger className="w-full">
-            <SelectValue placeholder="Select price order" />
+        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          Sort by price
+        </p>
+        <Select
+          value={sortBy || "default"}
+          onValueChange={(value) =>
+            onSortChange(value === "default" ? "" : value)
+          }
+        >
+          <SelectTrigger className="w-full h-9 text-sm">
+            <SelectValue placeholder="Default order" />
           </SelectTrigger>
           <SelectContent>
+            <SelectItem value="default">Default order</SelectItem>
             <SelectItem value="low-to-high">Price: Low to High</SelectItem>
             <SelectItem value="high-to-low">Price: High to Low</SelectItem>
           </SelectContent>
         </Select>
       </div>
 
-      {/* Categories Section */}
-      <div className="space-y-2">
-        <h2 className="text-lg font-semibold">Categories</h2>
-        <div className="space-y-3">
-          {categories.map((category) => (
-            <div key={category.id} className="flex items-center space-x-2">
+      {/* Categories */}
+      <div className="space-y-2.5 pt-4 border-t">
+        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          Categories
+        </p>
+        <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+          {COURSE_CATEGORIES.map((category) => (
+            <label
+              key={category}
+              htmlFor={`filter-${category}`}
+              className="flex items-center gap-2.5 text-sm text-foreground cursor-pointer select-none py-0.5 hover:text-primary transition-colors"
+            >
               <Checkbox
-                id={category.id}
-                checked={selectedCategories.includes(category.id)}
-                onCheckedChange={() =>
-                  onCategoryChange(category.id)
-                }
+                id={`filter-${category}`}
+                checked={selectedCategories.includes(category)}
+                onCheckedChange={() => onCategoryChange(category)}
               />
-              <label htmlFor={category.id}>{category.label}</label>
-            </div>
+              <span className="truncate">{category}</span>
+            </label>
           ))}
         </div>
       </div>

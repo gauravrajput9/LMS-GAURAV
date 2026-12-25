@@ -51,6 +51,15 @@ export const editCourses = async (data, id) => {
   }
 };
 
+export const deleteCourse = async (id) => {
+  try {
+    const response = await app.delete(`/delete-course/${id}`);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || error;
+  }
+};
+
 export const createLecture = async ({ id, lectureTitle }) => {
   try {
     const response = await app.post(

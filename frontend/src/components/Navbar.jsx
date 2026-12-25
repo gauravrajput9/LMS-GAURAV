@@ -9,30 +9,33 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { BookOpen, LayoutDashboard, LogOut, User } from "lucide-react";
 import DarkMode from "../DarkMode";
 import MobileNavbar from "./MobileNav";
 import { useDispatch, useSelector } from "react-redux";
-import { NavLink, useNavigate } from "react-router-dom";
-import { useMutation } from "@tanstack/react-query";
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { logoutUser } from "@/api/authApi";
 import { toast } from "sonner";
-import { userLoggedOut } from "@/features/authSlice";
+import { getInitials } from "@/lib/utils";
+import { clearClientSession, isInstructorRole } from "@/lib/session";
 
 const Navbar = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const user = useSelector((state) => state.auth);
+  const queryClient = useQueryClient();
+  const { user, isAuthenticated } = useSelector((state) => state.auth);
+  const canManageCourses = isInstructorRole(user?.role);
 
   const logoutMutation = useMutation({
     mutationFn: logoutUser,
-    onSuccess: (data) => {
-      dispatch(userLoggedOut());
-      navigate("/login");
-
-      toast.success("User Logged Out...");
+    onSuccess: async () => {
+      await clearClientSession({ dispatch, queryClient, navigate });
+      toast.success("Logged out successfully");
     },
-    onError: (error) => {
-      console.log("User Logout Error ", error);
+    onError: async (error) => {
+      await clearClientSession({ dispatch, queryClient, navigate });
+      toast.error(error?.message || "Session ended");
     },
   });
 
@@ -40,78 +43,130 @@ const Navbar = () => {
     logoutMutation.mutate();
   };
 
+  const navLinkClass = ({ isActive }) =>
+    `text-sm font-medium transition-colors ${
+      isActive
+        ? "text-primary"
+        : "text-muted-foreground hover:text-foreground"
+    }`;
+
   return (
-    <header className="w-full border-b bg-white dark:bg-zinc-900 shadow-sm">
-      <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
-        <div className="hidden md:flex w-full items-center justify-between">
-          <div className="flex items-center gap-3">
-            <img
-              src="/logo.jpg"
-              alt="Logo"
-              className="h-11 w-11 rounded-full object-cover"
-            />
-            <span className="text-xl font-bold text-blue-600 dark:text-white">
-              <NavLink to="/">Learning Management System</NavLink>
-            </span>
+    <header className="sticky top-0 z-40 w-full border-b bg-card">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <div className="hidden md:flex w-full items-center justify-between gap-8">
+          {/* Brand */}
+          <div className="flex items-center gap-8">
+            <Link to="/" className="flex items-center gap-2.5 shrink-0">
+              <img
+                src="/logo.jpg"
+                alt="LMS-Gaurav"
+                className="h-8 w-8 rounded-md object-cover border"
+              />
+              <span className="text-base font-semibold tracking-tight text-foreground">
+                LMS-Gaurav
+              </span>
+            </Link>
+
+            {/* Primary Navigation */}
+            <nav className="flex items-center gap-6">
+              <NavLink to="/" end className={navLinkClass}>
+                Home
+              </NavLink>
+              <NavLink to="/course/search-courses" className={navLinkClass}>
+                Courses
+              </NavLink>
+              {isAuthenticated && (
+                <NavLink to="/my-learning" className={navLinkClass}>
+                  My Learning
+                </NavLink>
+              )}
+              {isAuthenticated && canManageCourses && (
+                <NavLink to="/admin/dashboard" className={navLinkClass}>
+                  Instructor
+                </NavLink>
+              )}
+            </nav>
           </div>
 
-          <div className="flex items-center gap-4">
-            {user.isAuthenticated ? (
+          {/* Right actions */}
+          <div className="flex items-center gap-3">
+            <DarkMode />
+
+            {isAuthenticated && user ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
-                    className="p-0 h-10 w-10 rounded-full"
+                    className="h-9 px-2 gap-2.5 rounded-full hover:bg-muted"
                   >
-                    <Avatar>
-                      <AvatarImage src="https://github.com/shadcn.png" />
-                      <AvatarFallback>CN</AvatarFallback>
+                    <Avatar className="h-7 w-7 border">
+                      <AvatarImage
+                        src={user.photoUrl || undefined}
+                        alt={user.name || "User avatar"}
+                        className="object-cover"
+                      />
+                      <AvatarFallback className="text-xs font-medium bg-accent text-accent-foreground">
+                        {getInitials(user.name)}
+                      </AvatarFallback>
                     </Avatar>
+                    <span className="text-sm font-medium max-w-[140px] truncate text-foreground">
+                      {user.name}
+                    </span>
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  className="w-56 rounded-lg shadow-xl border border-border mt-2"
-                >
-                  <DropdownMenuLabel>My Account</DropdownMenuLabel>
+                <DropdownMenuContent align="end" className="w-60 mt-1">
+                  <DropdownMenuLabel className="font-normal">
+                    <div className="flex flex-col space-y-1">
+                      <p className="text-sm font-medium leading-none truncate">
+                        {user.name}
+                      </p>
+                      <p className="text-xs leading-none text-muted-foreground truncate">
+                        {user.email}
+                      </p>
+                      <span className="inline-block w-fit mt-1 text-[11px] font-medium capitalize px-2 py-0.5 rounded bg-accent text-accent-foreground">
+                        {user.role || "student"}
+                      </span>
+                    </div>
+                  </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem>
-                    <NavLink to="/my-learning">My Learning</NavLink>
+                  <DropdownMenuItem onClick={() => navigate("/my-learning")} className="cursor-pointer">
+                    <BookOpen className="mr-2 h-4 w-4 text-muted-foreground" />
+                    My Learning
                   </DropdownMenuItem>
-                  <DropdownMenuItem>
-                    <NavLink to="/profile">Edit Profile</NavLink>
+                  <DropdownMenuItem onClick={() => navigate("/profile")} className="cursor-pointer">
+                    <User className="mr-2 h-4 w-4 text-muted-foreground" />
+                    Edit Profile
                   </DropdownMenuItem>
-                  <DropdownMenuItem>
-                    <button onClick={handleUserLogout}>Logout</button>
-                  </DropdownMenuItem>
-
-                  {user?.user.role === "instructor" && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem className="justify-center">
-                        <Button
-                          variant="outline"
-                          className="w-full"
-                          onClick={() => navigate("/admin/dashboard")}
-                        >
-                          Dashboard
-                        </Button>
-                      </DropdownMenuItem>
-                    </>
+                  {canManageCourses && (
+                    <DropdownMenuItem
+                      onClick={() => navigate("/admin/dashboard")}
+                      className="cursor-pointer"
+                    >
+                      <LayoutDashboard className="mr-2 h-4 w-4 text-muted-foreground" />
+                      Instructor Dashboard
+                    </DropdownMenuItem>
                   )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={handleUserLogout}
+                    disabled={logoutMutation.isPending}
+                    className="cursor-pointer text-destructive focus:text-destructive"
+                  >
+                    <LogOut className="mr-2 h-4 w-4" />
+                    {logoutMutation.isPending ? "Logging out..." : "Log out"}
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
-              <div className="flex gap-2">
-                <Button variant="outline">
-                  <NavLink to="/login">Login</NavLink>
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" size="sm" asChild>
+                  <Link to="/login?tab=login">Log in</Link>
                 </Button>
-                <Button>
-                  <NavLink to="/login">SignUp</NavLink>
+                <Button size="sm" asChild>
+                  <Link to="/login?tab=signup">Sign up</Link>
                 </Button>
               </div>
             )}
-            <DarkMode />
           </div>
         </div>
 

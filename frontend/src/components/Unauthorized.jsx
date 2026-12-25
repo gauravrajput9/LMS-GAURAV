@@ -1,28 +1,31 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { Lock } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const Unauthorized = () => {
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-gray-900 to-gray-800 text-white px-4">
-      <div className="max-w-md text-center">
-        <div className="flex justify-center mb-6">
-          <Lock size={64} className="text-red-500" />
+    <div className="min-h-[70vh] flex items-center justify-center px-4 py-16">
+      <div className="max-w-md w-full text-center space-y-5">
+        <div className="mx-auto w-12 h-12 rounded-lg bg-accent flex items-center justify-center">
+          <ShieldAlert className="h-6 w-6 text-primary" />
         </div>
-        <h1 className="text-3xl md:text-4xl font-bold mb-4">Unauthorized Access</h1>
-        <p className="text-lg text-gray-300 mb-6">
-          You must be logged in to access this page. Please log in with an authorized account.
-        </p>
-        <div className="flex gap-4 justify-center">
-          <Link to="/login">
-            <Button variant="default">Go to Login</Button>
-          </Link>
-          <Link to="/">
-            <Button variant="outline" className="border-gray-400 text-black hover:text-white hover:bg-gray-700">
-              Back to Home
-            </Button>
-          </Link>
+        <div className="space-y-2">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+            Access restricted
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            You do not have permission to view this page. Sign in with an
+            authorized account to continue.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-3 justify-center pt-1">
+          <Button asChild>
+            <Link to="/login?tab=login">Log in</Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link to="/">Back to home</Link>
+          </Button>
         </div>
       </div>
     </div>

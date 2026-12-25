@@ -45,7 +45,7 @@ userSchema.methods.isPasswordCorrect = async function (userPassword) {
 
 userSchema.methods.getToken = async function (id) {
   const token = await jwt.sign(
-    { email: this.email, user_id: id },
+    { email: this.email, user_id: id, role: this.role },
     process.env.DIGITAL_SIGNATURE_KEY,
     {
       expiresIn: "1d",

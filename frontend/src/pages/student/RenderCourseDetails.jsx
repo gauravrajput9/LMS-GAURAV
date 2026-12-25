@@ -1,66 +1,54 @@
 import { getPurchasedCourse } from "@/api/coursePurchaseApi";
-import { useMutation } from "@tanstack/react-query";
-import React, { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import React from "react";
+import { useSelector } from "react-redux";
+import { Link, useParams } from "react-router-dom";
 import CourseDetails from "./CourseDetails";
 import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 const RenderCourseDetails = () => {
-  const params = useParams();
-  const id = params.id;
+  const { id } = useParams();
+  const authUserId = useSelector((state) => state.auth.user?._id);
 
-  const [courseData, setCourseData] = useState({
-    course: null,
-    purchased: false,
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ["courseDetails", authUserId || "guest", id],
+    queryFn: () => getPurchasedCourse(id),
+    enabled: Boolean(id),
+    retry: 1,
   });
 
-  const fetchDataMutation = useMutation({
-    mutationFn: (id) => getPurchasedCourse(id),
-    onSuccess: (data) => {
-      if (data) {
-        setCourseData({
-          course: data?.course,
-          purchased: data?.purchased,
-        });
-      }
-    },
-    onError: (error) => {
-      console.log("purchase course data error: ", error);
-    },
-  });
-
-  useEffect(() => {
-    if (id) {
-      fetchDataMutation.mutate(id);
-    }
-  }, [id, fetchDataMutation.mutate]);
-
-  const { isPending } = fetchDataMutation;
-
-  if (isPending)
+  if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen gap-4">
-        <Loader2 className="animate-spin h-12 w-12 text-indigo-600" />
-        <p className="text-lg font-medium text-gray-600">
-          Loading course details...
-        </p>
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 text-muted-foreground">
+        <Loader2 className="animate-spin h-6 w-6 text-primary" />
+        <p className="text-sm font-medium">Loading course details...</p>
       </div>
     );
+  }
+
+  if (isError || !data?.course) {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-20 text-center space-y-4">
+        <h2 className="text-xl font-semibold text-foreground">
+          Course not found
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {error?.message || "We could not load the details for this course."}
+        </p>
+        <Button variant="outline" size="sm" asChild>
+          <Link to="/course/search-courses">Browse courses</Link>
+        </Button>
+      </div>
+    );
+  }
 
   return (
-    <>
-      {courseData.course ? (
-        <CourseDetails
-          course={courseData.course}
-          purchased={courseData.purchased}
-          id={id}
-        />
-      ) : (
-        <div className="text-center py-8">
-          <p className="text-red-500 text-lg">Failed to load course details</p>
-        </div>
-      )}
-    </>
+    <CourseDetails
+      course={data.course}
+      purchased={Boolean(data.purchased)}
+      id={id}
+    />
   );
 };
 
